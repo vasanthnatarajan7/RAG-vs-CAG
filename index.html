@@ -1,0 +1,678 @@
+<title>RAG vs CAG</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap">
+<style>
+  :root {
+    --ground: #f3f5f7; --surface: #ffffff; --surface-2: #eaeef2; --border: #d7dde3;
+    --ink: #10161d; --ink-muted: #566270; --ink-faint: #8792a0;
+    --cold: #2f6fed; --cold-soft: #e7eefe; --hot: #d9730d; --hot-soft: #fbecda;
+    --hybrid: #7c5cff; --hybrid-soft: #efeaff; --hit: #1f9d55; --hit-soft: #e4f6ea;
+    --miss: #d1373f; --miss-soft: #fbe6e7;
+    --shadow: 0 1px 2px rgba(16,22,29,0.04), 0 8px 24px -12px rgba(16,22,29,0.12);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --ground: #0b0e13; --surface: #12161d; --surface-2: #181d26; --border: #262d38;
+      --ink: #e9edf2; --ink-muted: #a0abb9; --ink-faint: #6b7684;
+      --cold: #6fa2ff; --cold-soft: #1a2740; --hot: #f0973a; --hot-soft: #3a2a13;
+      --hybrid: #a78bfa; --hybrid-soft: #291f45; --hit: #4ade80; --hit-soft: #123322;
+      --miss: #fb7185; --miss-soft: #3a1620;
+      --shadow: 0 1px 2px rgba(0,0,0,0.3), 0 8px 24px -12px rgba(0,0,0,0.5);
+    }
+  }
+  :root[data-theme="dark"] {
+    --ground: #0b0e13; --surface: #12161d; --surface-2: #181d26; --border: #262d38;
+    --ink: #e9edf2; --ink-muted: #a0abb9; --ink-faint: #6b7684;
+    --cold: #6fa2ff; --cold-soft: #1a2740; --hot: #f0973a; --hot-soft: #3a2a13;
+    --hybrid: #a78bfa; --hybrid-soft: #291f45; --hit: #4ade80; --hit-soft: #123322;
+    --miss: #fb7185; --miss-soft: #3a1620;
+    --shadow: 0 1px 2px rgba(0,0,0,0.3), 0 8px 24px -12px rgba(0,0,0,0.5);
+  }
+  * { box-sizing: border-box; }
+  body { background: var(--ground); color: var(--ink); font-family: "IBM Plex Sans", -apple-system, "Segoe UI", sans-serif; margin: 0; padding: 48px 20px 80px; line-height: 1.5; }
+  .num { font-family: "IBM Plex Mono", ui-monospace, "SFMono-Regular", monospace; font-variant-numeric: tabular-nums; }
+  .page { max-width: 980px; margin: 0 auto; display: flex; flex-direction: column; gap: 56px; }
+  header.hero { display: flex; flex-direction: column; gap: 14px; }
+  .eyebrow { font-family: "IBM Plex Mono", monospace; font-size: 12.5px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-faint); display: flex; align-items: center; gap: 10px; }
+  .eyebrow .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--hit); box-shadow: 0 0 0 3px var(--hit-soft); }
+  h1 { font-size: clamp(34px, 5vw, 50px); font-weight: 700; margin: 0; letter-spacing: -0.02em; text-wrap: balance; }
+  .lede { font-size: 17px; color: var(--ink-muted); max-width: 640px; text-wrap: pretty; margin: 0; }
+  .lede b { color: var(--ink); font-weight: 600; }
+  section { display: flex; flex-direction: column; gap: 18px; }
+  .section-head { display: flex; flex-direction: column; gap: 4px; }
+  .section-head h2 { font-size: 22px; margin: 0; letter-spacing: -0.01em; }
+  .section-head p { margin: 0; color: var(--ink-muted); font-size: 14.5px; max-width: 640px; }
+  .lanes { display: flex; flex-direction: column; gap: 12px; }
+  .lane { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 18px 20px; box-shadow: var(--shadow); display: grid; grid-template-columns: 150px 1fr; gap: 18px; align-items: center; }
+  .lane-label { display: flex; flex-direction: column; gap: 4px; }
+  .lane-name { font-weight: 700; font-size: 15px; }
+  .lane-tag { font-family: "IBM Plex Mono", monospace; font-size: 11px; padding: 2px 7px; border-radius: 5px; width: fit-content; }
+  .lane-flow { display: flex; align-items: center; gap: 0; overflow-x: auto; padding: 4px 2px; }
+  .node { font-family: "IBM Plex Mono", monospace; font-size: 12px; white-space: nowrap; padding: 7px 12px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface-2); color: var(--ink); flex-shrink: 0; }
+  .node.accent-cold { background: var(--cold-soft); border-color: color-mix(in srgb, var(--cold) 40%, var(--border)); color: var(--cold); }
+  .node.accent-hot { background: var(--hot-soft); border-color: color-mix(in srgb, var(--hot) 40%, var(--border)); color: var(--hot); }
+  .arrow { color: var(--ink-faint); font-size: 14px; padding: 0 8px; flex-shrink: 0; }
+  .lane.rag { border-left: 3px solid var(--hot); } .lane.cag { border-left: 3px solid var(--cold); } .lane.hybrid { border-left: 3px solid var(--hybrid); }
+  .lane-tag.rag { background: var(--hot-soft); color: var(--hot); } .lane-tag.cag { background: var(--cold-soft); color: var(--cold); } .lane-tag.hybrid { background: var(--hybrid-soft); color: var(--hybrid); }
+  .tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+  .tile { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 20px; box-shadow: var(--shadow); display: flex; flex-direction: column; gap: 14px; }
+  .tile-head { display: flex; align-items: center; justify-content: space-between; }
+  .tile-mode { font-weight: 700; font-size: 15px; }
+  .tile-chip { font-family: "IBM Plex Mono", monospace; font-size: 10.5px; padding: 3px 8px; border-radius: 999px; letter-spacing: 0.02em; }
+  .tile.rag .tile-chip { background: var(--hot-soft); color: var(--hot); } .tile.cag .tile-chip { background: var(--cold-soft); color: var(--cold); } .tile.hybrid .tile-chip { background: var(--hybrid-soft); color: var(--hybrid); }
+  .tile-metric { display: flex; flex-direction: column; gap: 2px; }
+  .tile-metric .v { font-family: "IBM Plex Mono", monospace; font-size: 26px; font-weight: 600; letter-spacing: -0.01em; }
+  .tile-metric .l { font-size: 12px; color: var(--ink-faint); text-transform: uppercase; letter-spacing: 0.05em; }
+  .tile-bar-row { display: flex; flex-direction: column; gap: 6px; }
+  .tile-bar { height: 8px; border-radius: 5px; background: var(--surface-2); overflow: hidden; display: flex; }
+  .tile-bar .seg.fresh { background: var(--hot); } .tile-bar .seg.cached { background: var(--cold); }
+  .tile-legend { display: flex; gap: 14px; font-size: 11.5px; color: var(--ink-muted); }
+  .tile-legend span { display: inline-flex; align-items: center; gap: 5px; }
+  .swatch { width: 8px; height: 8px; border-radius: 2px; display: inline-block; }
+  .barchart { display: flex; flex-direction: column; gap: 16px; background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 22px 24px; box-shadow: var(--shadow); }
+  .barchart-title { font-size: 13px; font-weight: 600; color: var(--ink-muted); text-transform: uppercase; letter-spacing: 0.04em; }
+  .bar-row { display: grid; grid-template-columns: 90px 1fr 76px; align-items: center; gap: 12px; }
+  .bar-row .name { font-size: 13px; font-weight: 600; }
+  .bar-track { height: 22px; border-radius: 6px; background: var(--surface-2); overflow: hidden; }
+  .bar-fill { height: 100%; border-radius: 6px; }
+  .bar-fill.rag { background: var(--hot); } .bar-fill.cag { background: var(--cold); } .bar-fill.hybrid { background: var(--hybrid); }
+  .bar-row .value { font-family: "IBM Plex Mono", monospace; font-size: 13px; text-align: right; }
+  .miss-demo { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .miss-card { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 20px; display: flex; flex-direction: column; gap: 14px; box-shadow: var(--shadow); }
+  .miss-card-head { display: flex; align-items: center; justify-content: space-between; }
+  .miss-card h3 { margin: 0; font-size: 14.5px; font-weight: 700; }
+  .pill { font-family: "IBM Plex Mono", monospace; font-size: 11px; padding: 4px 10px; border-radius: 999px; font-weight: 600; }
+  .pill.hit { background: var(--hit-soft); color: var(--hit); } .pill.miss { background: var(--miss-soft); color: var(--miss); }
+  .miss-usage { display: flex; gap: 18px; }
+  .miss-usage .m { display: flex; flex-direction: column; gap: 2px; }
+  .miss-usage .m .v { font-family: "IBM Plex Mono", monospace; font-size: 20px; font-weight: 600; }
+  .miss-usage .m .l { font-size: 11px; color: var(--ink-faint); text-transform: uppercase; letter-spacing: 0.04em; }
+  .miss-usage .m.pos .v { color: var(--hit); } .miss-usage .m.neg .v { color: var(--miss); }
+  .table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); box-shadow: var(--shadow); }
+  table { border-collapse: collapse; width: 100%; min-width: 780px; font-size: 12.5px; }
+  thead th { position: sticky; top: 0; background: var(--surface-2); text-align: left; font-weight: 600; padding: 10px 14px; font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--ink-muted); border-bottom: 1px solid var(--border); }
+  tbody td { padding: 8px 14px; border-bottom: 1px solid var(--border); font-family: "IBM Plex Mono", monospace; }
+  tbody td.mode-cell { font-family: "IBM Plex Sans", sans-serif; font-weight: 600; }
+  tbody tr:last-child td { border-bottom: none; } tbody tr:hover { background: var(--surface-2); }
+  .mode-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 7px; }
+  .mode-dot.rag { background: var(--hot); } .mode-dot.cag { background: var(--cold); } .mode-dot.hybrid { background: var(--hybrid); }
+  .notes { display: flex; flex-direction: column; gap: 14px; }
+  .note-card { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 20px 22px; box-shadow: var(--shadow); }
+  .note-card h3 { margin: 0 0 8px; font-size: 15px; }
+  .note-card p { margin: 0; color: var(--ink-muted); font-size: 14px; max-width: 720px; }
+  .note-card code { font-family: "IBM Plex Mono", monospace; font-size: 12.5px; background: var(--surface-2); padding: 1px 6px; border-radius: 4px; color: var(--ink); }
+  footer { color: var(--ink-faint); font-size: 12.5px; padding-top: 8px; border-top: 1px solid var(--border); display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
+  @media (max-width: 720px) { .tiles { grid-template-columns: 1fr; } .lane { grid-template-columns: 1fr; } .miss-demo { grid-template-columns: 1fr; } .bar-row { grid-template-columns: 70px 1fr 64px; } }
+</style>
+
+<div class="page">
+  <header class="hero">
+    <div class="eyebrow"><span class="dot"></span> Real Anthropic API run &middot; claude-opus-5 &middot; 2026-08-21</div>
+    <h1>RAG vs CAG, measured</h1>
+    <p class="lede">Three ways to ground an answer in your own data, run against the live Anthropic API with real prompt caching. <b>RAG</b> retrieves everything, every time. <b>CAG</b> caches the static knowledge once and never retrieves. <b>RAG+CAG</b> caches what's cold and retrieves what's hot. Every number below is from <code class="num">response.usage</code> on an actual call &mdash; nothing is simulated.</p>
+  </header>
+
+  <section>
+    <div class="section-head"><h2>How the three paths differ</h2><p>Same question, three different routes from query to answer. Blue nodes are served from the prompt cache; amber nodes are computed fresh on every call.</p></div>
+    <div class="lanes">
+      <div class="lane rag"><div class="lane-label"><span class="lane-name">RAG</span><span class="lane-tag rag">always retrieves</span></div><div class="lane-flow"><span class="node">query</span><span class="arrow">&rarr;</span><span class="node accent-hot">vector search (static + dynamic)</span><span class="arrow">&rarr;</span><span class="node accent-hot">fresh context, every call</span><span class="arrow">&rarr;</span><span class="node">LLM</span><span class="arrow">&rarr;</span><span class="node">answer</span></div></div>
+      <div class="lane cag"><div class="lane-label"><span class="lane-name">CAG</span><span class="lane-tag cag">never retrieves</span></div><div class="lane-flow"><span class="node">query</span><span class="arrow">&rarr;</span><span class="node accent-cold">static KB &mdash; cached once (cache_control)</span><span class="arrow">&rarr;</span><span class="node">LLM</span><span class="arrow">&rarr;</span><span class="node">answer</span></div></div>
+      <div class="lane hybrid"><div class="lane-label"><span class="lane-name">RAG+CAG</span><span class="lane-tag hybrid">cold cached, hot retrieved</span></div><div class="lane-flow"><span class="node">query</span><span class="arrow">&rarr;</span><span class="node accent-cold">static KB &mdash; cached</span><span class="arrow">+</span><span class="node accent-hot">dynamic docs &mdash; retrieved fresh</span><span class="arrow">&rarr;</span><span class="node">LLM</span><span class="arrow">&rarr;</span><span class="node">answer</span></div></div>
+    </div>
+  </section>
+
+  <section>
+    <div class="section-head"><h2>36 calls this run</h2><p>Each tile is one mode's totals. The token bar splits what was sent fresh (amber) from what was read out of cache (blue) &mdash; not billed the same way.</p></div>
+    <div class="tiles">
+      <div class="tile rag">
+        <div class="tile-head"><span class="tile-mode">RAG</span><span class="tile-chip">baseline</span></div>
+        <div class="tile-metric"><span class="v">3,137<span style="font-size:14px;color:var(--ink-faint)">ms</span></span><span class="l">avg latency</span></div>
+        <div class="tile-metric"><span class="v">$0.1070</span><span class="l">total cost &middot; 12 calls</span></div>
+        <div class="tile-bar-row">
+          <div class="tile-bar"><div class="seg fresh" style="width:100%"></div><div class="seg cached" style="width:0%"></div></div>
+          <div class="tile-legend"><span><span class="swatch" style="background:var(--hot)"></span>10,984 fresh tok</span><span><span class="swatch" style="background:var(--cold)"></span>0 cached</span></div>
+        </div>
+      </div>
+
+      <div class="tile cag">
+        <div class="tile-head"><span class="tile-mode">CAG</span><span class="tile-chip">−48% cost</span></div>
+        <div class="tile-metric"><span class="v">2,844<span style="font-size:14px;color:var(--ink-faint)">ms</span></span><span class="l">avg latency</span></div>
+        <div class="tile-metric"><span class="v">$0.0562</span><span class="l">total cost &middot; 12 calls</span></div>
+        <div class="tile-bar-row">
+          <div class="tile-bar"><div class="seg fresh" style="width:1.2603005332040718%"></div><div class="seg cached" style="width:98.73969946679593%"></div></div>
+          <div class="tile-legend"><span><span class="swatch" style="background:var(--hot)"></span>416 fresh tok</span><span><span class="swatch" style="background:var(--cold)"></span>32,592 cached</span></div>
+        </div>
+      </div>
+
+      <div class="tile hybrid">
+        <div class="tile-head"><span class="tile-mode">RAG+CAG</span><span class="tile-chip">−10% cost</span></div>
+        <div class="tile-metric"><span class="v">3,302<span style="font-size:14px;color:var(--ink-faint)">ms</span></span><span class="l">avg latency</span></div>
+        <div class="tile-metric"><span class="v">$0.0960</span><span class="l">total cost &middot; 12 calls</span></div>
+        <div class="tile-bar-row">
+          <div class="tile-bar"><div class="seg fresh" style="width:14.969997391077486%"></div><div class="seg cached" style="width:85.03000260892252%"></div></div>
+          <div class="tile-legend"><span><span class="swatch" style="background:var(--hot)"></span>5,738 fresh tok</span><span><span class="swatch" style="background:var(--cold)"></span>32,592 cached</span></div>
+        </div>
+      </div></div>
+  </section>
+
+  <section>
+    <div class="section-head"><h2>Cost and latency per call</h2><p>Averaged per mode. Output tokens are priced well above input on most Claude models, so they compress the visible gap here &mdash; the input-side savings are still real and grow with a bigger static knowledge base.</p></div>
+    <div class="barchart"><div class="barchart-title">Avg cost per call (USD)</div><div class="bar-row"><span class="name">RAG</span><div class="bar-track"><div class="bar-fill rag" style="width:100%"></div></div><span class="value num">$0.00892</span></div>
+<div class="bar-row"><span class="name">CAG</span><div class="bar-track"><div class="bar-fill cag" style="width:52.48002243095473%"></div></div><span class="value num">$0.00468</span></div>
+<div class="bar-row"><span class="name">RAG+CAG</span><div class="bar-track"><div class="bar-fill hybrid" style="width:89.73409972428618%"></div></div><span class="value num">$0.00800</span></div></div>
+    <div class="barchart"><div class="barchart-title">Avg latency per call (ms)</div><div class="bar-row"><span class="name">RAG</span><div class="bar-track"><div class="bar-fill rag" style="width:95.02675612169126%"></div></div><span class="value num">3,137</span></div>
+<div class="bar-row"><span class="name">CAG</span><div class="bar-track"><div class="bar-fill cag" style="width:86.12273171296425%"></div></div><span class="value num">2,844</span></div>
+<div class="bar-row"><span class="name">RAG+CAG</span><div class="bar-track"><div class="bar-fill hybrid" style="width:100%"></div></div><span class="value num">3,302</span></div></div>
+  </section>
+
+  <section>
+    <div class="section-head"><h2>The prefix-match gotcha</h2><p>Prompt caching matches an exact byte prefix. Same static documents, same total content &mdash; just reordered.</p></div>
+    
+  <div class="miss-demo">
+    <div class="miss-card">
+      <div class="miss-card-head"><h3>Normal order</h3><span class="pill hit">cache hit</span></div>
+      <div class="miss-usage">
+        <div class="m pos"><span class="v num">2,716</span><span class="l">cache_read_input_tokens</span></div>
+        <div class="m"><span class="v num">0</span><span class="l">cache_creation_input_tokens</span></div>
+      </div>
+    </div>
+    <div class="miss-card">
+      <div class="miss-card-head"><h3>Reversed order</h3><span class="pill miss">cache miss</span></div>
+      <div class="miss-usage">
+        <div class="m"><span class="v num">0</span><span class="l">cache_read_input_tokens</span></div>
+        <div class="m neg"><span class="v num">2,716</span><span class="l">cache_creation_input_tokens</span></div>
+      </div>
+    </div>
+  </div>
+  </section>
+
+  <section>
+    <div class="section-head"><h2>All 36 calls</h2><p>Raw per-query results, as written to <code class="num" style="background:var(--surface-2);padding:1px 6px;border-radius:4px;">results/latest.json</code>.</p></div>
+    <div class="table-wrap">
+      <table><thead><tr><th>Mode</th><th>Query</th><th>Topic</th><th>Rep</th><th>Latency</th><th>Fresh in</th><th>Cache read</th><th>Cache write</th><th>Out</th><th>Chunks</th><th>Cost</th></tr></thead>
+      <tbody><tr>
+        <td class="mode-cell"><span class="mode-dot rag"></span>RAG</td>
+        <td>q1</td>
+        <td>static</td>
+        <td>0</td>
+        <td>3765ms</td>
+        <td>1325</td>
+        <td>0</td>
+        <td>0</td>
+        <td>134</td>
+        <td>4</td>
+        <td>$0.00997</td>
+      </tr>
+<tr>
+        <td class="mode-cell"><span class="mode-dot rag"></span>RAG</td>
+        <td>q2</td>
+        <td>static</td>
+        <td>0</td>
+        <td>2076ms</td>
+        <td>710</td>
+        <td>0</td>
+        <td>0</td>
+        <td>102</td>
+        <td>4</td>
+        <td>$0.00610</td>
+      </tr>
+<tr>
+        <td class="mode-cell"><span class="mode-dot rag"></span>RAG</td>
+        <td>q3</td>
+        <td>dynamic</td>
+        <td>0</td>
+        <td>3511ms</td>
+        <td>801</td>
+        <td>0</td>
+        <td>0</td>
+        <td>140</td>
+        <td>4</td>
+        <td>$0.00750</td>
+      </tr>
+<tr>
+        <td class="mode-cell"><span class="mode-dot rag"></span>RAG</td>
+        <td>q4</td>
+        <td>dynamic</td>
+        <td>0</td>
+        <td>3320ms</td>
+        <td>1199</td>
+        <td>0</td>
+        <td>0</td>
+        <td>193</td>
+        <td>4</td>
+        <td>$0.01082</td>
+      </tr>
+<tr>
+        <td class="mode-cell"><span class="mode-dot rag"></span>RAG</td>
+        <td>q5</td>
+        <td>mixed</td>
+        <td>0</td>
+        <td>3252ms</td>
+        <td>706</td>
+        <td>0</td>
+        <td>0</td>
+        <td>231</td>
+        <td>4</td>
+        <td>$0.00931</td>
+      </tr>
+<tr>
+        <td class="mode-cell"><span class="mode-dot rag"></span>RAG</td>
+        <td>q6</td>
+        <td>mixed</td>
+        <td>0</td>
+        <td>3422ms</td>
+        <td>751</td>
+        <td>0</td>
+        <td>0</td>
+        <td>223</td>
+        <td>4</td>
+        <td>$0.00933</td>
+      </tr>
+<tr>
+        <td class="mode-cell"><span class="mode-dot rag"></span>RAG</td>
+        <td>q1</td>
+        <td>static</td>
+        <td>1</td>
+        <td>3033ms</td>
+        <td>1325</td>
+        <td>0</td>
+        <td>0</td>
+        <td>154</td>
+        <td>4</td>
+        <td>$0.01047</td>
+      </tr>
+<tr>
+        <td class="mode-cell"><span class="mode-dot rag"></span>RAG</td>
+        <td>q2</td>
+        <td>static</td>
+        <td>1</td>
+        <td>2191ms</td>
+        <td>710</td>
+        <td>0</td>
+        <td>0</td>
+        <td>101</td>
+        <td>4</td>
+        <td>$0.00608</td>
+      </tr>
+<tr>
+        <td class="mode-cell"><span class="mode-dot rag"></span>RAG</td>
+        <td>q3</td>
+        <td>dynamic</td>
+        <td>1</td>
+        <td>3016ms</td>
+        <td>801</td>
+        <td>0</td>
+        <td>0</td>
+        <td>202</td>
+        <td>4</td>
+        <td>$0.00906</td>
+      </tr>
+<tr>
+        <td class="mode-cell"><span class="mode-dot rag"></span>RAG</td>
+        <td>q4</td>
+        <td>dynamic</td>
+        <td>1</td>
+        <td>3639ms</td>
+        <td>1199</td>
+        <td>0</td>
+        <td>0</td>
+        <td>204</td>
+        <td>4</td>
+        <td>$0.01110</td>
+      </tr>
+<tr>
+        <td class="mode-cell"><span class="mode-dot rag"></span>RAG</td>
+        <td>q5</td>
+        <td>mixed</td>
+        <td>1</td>
+        <td>3328ms</td>
+        <td>706</td>
+        <td>0</td>
+        <td>0</td>
+        <td>203</td>
+        <td>4</td>
+        <td>$0.00860</td>
+      </tr>
+<tr>
+        <td class="mode-cell"><span class="mode-dot rag"></span>RAG</td>
+        <td>q6</td>
+        <td>mixed</td>
+        <td>1</td>
+        <td>3097ms</td>
+        <td>751</td>
+        <td>0</td>
+        <td>0</td>
+        <td>196</td>
+        <td>4</td>
+        <td>$0.00865</td>
+      </tr>
+<tr>
+        <td class="mode-cell"><span class="mode-dot cag"></span>CAG</td>
+        <td>q1</td>
+        <td>static</td>
+        <td>0</td>
+        <td>2334ms</td>
+        <td>32</td>
+        <td>2716</td>
+        <td>0</td>
+        <td>110</td>
+        <td>0</td>
+        <td>$0.00427</td>
+      </tr>
+<tr>
+        <td class="mode-cell"><span class="mode-dot cag"></span>CAG</td>
+        <td>q2</td>
+        <td>static</td>
+        <td>0</td>
+        <td>2314ms</td>
+        <td>29</td>
+        <td>2716</td>
+        <td>0</td>
+        <td>76</td>
+        <td>0</td>
+        <td>$0.00340</td>
+      </tr>
+<tr>
+        <td class="mode-cell"><span class="mode-dot cag"></span>CAG</td>
+        <td>q3</td>
+        <td>dynamic</td>
+        <td>0</td>
+        <td>3248ms</td>
+        <td>32</td>
+        <td>2716</td>
+        <td>0</td>
+        <td>149</td>
+        <td>0</td>
+        <td>$0.00524</td>
+      </tr>
+<tr>
+        <td class="mode-cell"><span class="mode-dot cag"></span>CAG</td>
+        <td>q4</td>
+        <td>dynamic</td>
+        <td>0</td>
+        <td>3143ms</td>
+        <td>26</td>
+        <td>2716</td>
+        <td>0</td>
+        <td>155</td>
+        <td>0</td>
+        <td>$0.00536</td>
+      </tr>
+<tr>
+        <td class="mode-cell"><span class="mode-dot cag"></span>CAG</td>
+        <td>q5</td>
+        <td>mixed</td>
+        <td>0</td>
+        <td>3276ms</td>
+        <td>51</td>
+        <td>2716</td>
+        <td>0</td>
+        <td>163</td>
+        <td>0</td>
+        <td>$0.00569</td>
+      </tr>
+<tr>
+        <td class="mode-cell"><span class="mode-dot cag"></span>CAG</td>
+        <td>q6</td>
+        <td>mixed</td>
+        <td>0</td>
+        <td>2811ms</td>
+        <td>38</td>
+        <td>2716</td>
+        <td>0</td>
+        <td>118</td>
+        <td>0</td>
+        <td>$0.00450</td>
+      </tr>
+<tr>
+        <td class="mode-cell"><span class="mode-dot cag"></span>CAG</td>
+        <td>q1</td>
+        <td>static</td>
+        <td>1</td>
+        <td>2972ms</td>
+        <td>32</td>
+        <td>2716</td>
+        <td>0</td>
+        <td>135</td>
+        <td>0</td>
+        <td>$0.00489</td>
+      </tr>
+<tr>
+        <td class="mode-cell"><span class="mode-dot cag"></span>CAG</td>
+        <td>q2</td>
+        <td>static</td>
+        <td>1</td>
+        <td>2301ms</td>
+        <td>29</td>
+        <td>2716</td>
+        <td>0</td>
+        <td>77</td>
+        <td>0</td>
+        <td>$0.00343</td>
+      </tr>
+<tr>
+        <td class="mode-cell"><span class="mode-dot cag"></span>CAG</td>
+        <td>q3</td>
+        <td>dynamic</td>
+        <td>1</td>
+        <td>2984ms</td>
+        <td>32</td>
+        <td>2716</td>
+        <td>0</td>
+        <td>135</td>
+        <td>0</td>
+        <td>$0.00489</td>
+      </tr>
+<tr>
+        <td class="mode-cell"><span class="mode-dot cag"></span>CAG</td>
+        <td>q4</td>
+        <td>dynamic</td>
+        <td>1</td>
+        <td>3125ms</td>
+        <td>26</td>
+        <td>2716</td>
+        <td>0</td>
+        <td>144</td>
+        <td>0</td>
+        <td>$0.00509</td>
+      </tr>
+<tr>
+        <td class="mode-cell"><span class="mode-dot cag"></span>CAG</td>
+        <td>q5</td>
+        <td>mixed</td>
+        <td>1</td>
+        <td>3281ms</td>
+        <td>51</td>
+        <td>2716</td>
+        <td>0</td>
+        <td>153</td>
+        <td>0</td>
+        <td>$0.00544</td>
+      </tr>
+<tr>
+        <td class="mode-cell"><span class="mode-dot cag"></span>CAG</td>
+        <td>q6</td>
+        <td>mixed</td>
+        <td>1</td>
+        <td>2333ms</td>
+        <td>38</td>
+        <td>2716</td>
+        <td>0</td>
+        <td>96</td>
+        <td>0</td>
+        <td>$0.00395</td>
+      </tr>
+<tr>
+        <td class="mode-cell"><span class="mode-dot hybrid"></span>RAG+CAG</td>
+        <td>q1</td>
+        <td>static</td>
+        <td>0</td>
+        <td>2719ms</td>
+        <td>512</td>
+        <td>2716</td>
+        <td>0</td>
+        <td>157</td>
+        <td>3</td>
+        <td>$0.00784</td>
+      </tr>
+<tr>
+        <td class="mode-cell"><span class="mode-dot hybrid"></span>RAG+CAG</td>
+        <td>q2</td>
+        <td>static</td>
+        <td>0</td>
+        <td>2912ms</td>
+        <td>471</td>
+        <td>2716</td>
+        <td>0</td>
+        <td>129</td>
+        <td>3</td>
+        <td>$0.00694</td>
+      </tr>
+<tr>
+        <td class="mode-cell"><span class="mode-dot hybrid"></span>RAG+CAG</td>
+        <td>q3</td>
+        <td>dynamic</td>
+        <td>0</td>
+        <td>4002ms</td>
+        <td>503</td>
+        <td>2716</td>
+        <td>0</td>
+        <td>185</td>
+        <td>3</td>
+        <td>$0.00850</td>
+      </tr>
+<tr>
+        <td class="mode-cell"><span class="mode-dot hybrid"></span>RAG+CAG</td>
+        <td>q4</td>
+        <td>dynamic</td>
+        <td>0</td>
+        <td>4224ms</td>
+        <td>459</td>
+        <td>2716</td>
+        <td>0</td>
+        <td>176</td>
+        <td>3</td>
+        <td>$0.00805</td>
+      </tr>
+<tr>
+        <td class="mode-cell"><span class="mode-dot hybrid"></span>RAG+CAG</td>
+        <td>q5</td>
+        <td>mixed</td>
+        <td>0</td>
+        <td>3302ms</td>
+        <td>471</td>
+        <td>2716</td>
+        <td>0</td>
+        <td>184</td>
+        <td>3</td>
+        <td>$0.00831</td>
+      </tr>
+<tr>
+        <td class="mode-cell"><span class="mode-dot hybrid"></span>RAG+CAG</td>
+        <td>q6</td>
+        <td>mixed</td>
+        <td>0</td>
+        <td>2762ms</td>
+        <td>453</td>
+        <td>2716</td>
+        <td>0</td>
+        <td>189</td>
+        <td>3</td>
+        <td>$0.00835</td>
+      </tr>
+<tr>
+        <td class="mode-cell"><span class="mode-dot hybrid"></span>RAG+CAG</td>
+        <td>q1</td>
+        <td>static</td>
+        <td>1</td>
+        <td>3262ms</td>
+        <td>512</td>
+        <td>2716</td>
+        <td>0</td>
+        <td>181</td>
+        <td>3</td>
+        <td>$0.00844</td>
+      </tr>
+<tr>
+        <td class="mode-cell"><span class="mode-dot hybrid"></span>RAG+CAG</td>
+        <td>q2</td>
+        <td>static</td>
+        <td>1</td>
+        <td>3761ms</td>
+        <td>471</td>
+        <td>2716</td>
+        <td>0</td>
+        <td>138</td>
+        <td>3</td>
+        <td>$0.00716</td>
+      </tr>
+<tr>
+        <td class="mode-cell"><span class="mode-dot hybrid"></span>RAG+CAG</td>
+        <td>q3</td>
+        <td>dynamic</td>
+        <td>1</td>
+        <td>3713ms</td>
+        <td>503</td>
+        <td>2716</td>
+        <td>0</td>
+        <td>178</td>
+        <td>3</td>
+        <td>$0.00832</td>
+      </tr>
+<tr>
+        <td class="mode-cell"><span class="mode-dot hybrid"></span>RAG+CAG</td>
+        <td>q4</td>
+        <td>dynamic</td>
+        <td>1</td>
+        <td>3105ms</td>
+        <td>459</td>
+        <td>2716</td>
+        <td>0</td>
+        <td>187</td>
+        <td>3</td>
+        <td>$0.00833</td>
+      </tr>
+<tr>
+        <td class="mode-cell"><span class="mode-dot hybrid"></span>RAG+CAG</td>
+        <td>q5</td>
+        <td>mixed</td>
+        <td>1</td>
+        <td>2864ms</td>
+        <td>471</td>
+        <td>2716</td>
+        <td>0</td>
+        <td>146</td>
+        <td>3</td>
+        <td>$0.00736</td>
+      </tr>
+<tr>
+        <td class="mode-cell"><span class="mode-dot hybrid"></span>RAG+CAG</td>
+        <td>q6</td>
+        <td>mixed</td>
+        <td>1</td>
+        <td>2994ms</td>
+        <td>453</td>
+        <td>2716</td>
+        <td>0</td>
+        <td>191</td>
+        <td>3</td>
+        <td>$0.00840</td>
+      </tr></tbody></table>
+    </div>
+  </section>
+
+  <section class="notes">
+    <div class="note-card">
+      <h3>What this does not do</h3>
+      <p>It doesn't implement CacheBlend. CacheBlend (from the <a href="https://github.com/LMCache/LMCache" style="color:var(--cold)">LMCache</a> project) recomputes attention only for the handful of tokens that cross document boundaries and reuses separately-cached KV state for the rest, so independently-cached documents can be combined in any order without a full miss. That needs direct access to KV cache internals via your own inference stack (vLLM + LMCache) &mdash; not something a hosted API exposes. This demo shows <i>why</i> that matters (the reorder-breaks-cache result above) using the caching mechanism most teams actually have: a hosted API's <code>cache_control</code>.</p>
+    </div>
+    <div class="note-card">
+      <h3>Reproduce this run</h3>
+      <p><code>npm install &amp;&amp; npm run compare</code> re-runs all three modes against live Claude, then <code>npm run report</code> regenerates this page from the new results. <code>npm run compare -- --cache-miss-demo</code> also runs the reorder pair above. Static docs are sized to clear the ~1,024-token minimum cacheable prefix; below that, <code>cache_control</code> silently does nothing.</p>
+    </div>
+  </section>
+
+  <footer>
+    <span>rag-vs-cag-demo &middot; model: claude-opus-5 &middot; repeats: 2</span>
+    <span>generated 2026-08-21T04:18:56.873Z</span>
+  </footer>
+</div>
